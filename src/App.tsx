@@ -49,7 +49,14 @@ const DEFAULT_USER_BIRTH: BirthInput = {
   utcOffset: -7,
 };
 
+import NativeSwarmView from './components/NativeSwarmView';
+
 export default function App() {
+  const [native,setNative]=useState(false);
+  return native ? <NativeSwarmView onBack={()=>setNative(false)}/> : <LegacyApp onNative={()=>setNative(true)}/>;
+}
+
+function LegacyApp({onNative}:{onNative:()=>void}) {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HarmonicWorldScene | null>(null);
 
@@ -414,6 +421,7 @@ export default function App() {
             </p>
 
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
+              <button type="button" onClick={onNative} className="min-h-[46px] px-5 py-3 text-sm font-medium rounded-lg bg-[#39264e] border border-white/15">Native swarm form studio</button>
               <button
                 type="button"
                 onClick={() => {

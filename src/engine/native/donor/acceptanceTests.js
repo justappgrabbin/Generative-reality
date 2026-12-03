@@ -1,0 +1,1628 @@
+/**
+ * Executable Acceptance Test Suite (Section 10 Verification)
+ *
+ * Runs real deterministic assertions against MorphogenesisEngine, extractSDFSurface,
+ * ontologyAddress (DMSA validation & Klein Tool), GP RGB trees, and existing 2D SwarmEngine.
+ * Callable both from Node CLI and inside the live browser UI.
+ */
+
+import { MorphogenesisEngine } from './morphogenesis.js';
+import { evaluateSceneSDF, extractSDFSurface, prepareSDFPrimitives } from './sdfMesher.js';
+import { evaluateKleinTool, validateDMSA } from './ontologyAddress.js';
+import { SwarmEngine } from './swarmEngine.js';
+import { analyzeNuclearChain, invertHexagramBits, NUCLEAR_16_BITS, reverseHexagramBits } from './iching.js';
+import {
+  computeCycleRound,
+  evaluateContextualActivation,
+  evaluateCycles,
+  ternaryAND,
+  ternaryOR,
+  ternarySTI,
+  TRIT,
+} from './activationSelection.js';
+import {
+  addVigesimal,
+  decodeMayaDigit,
+  ElapsedMayaCounter,
+  encodeMayaDigit,
+  fromLongCount,
+  fromVigesimalPlaces,
+  resolveEclipseWindow,
+  resolveLongCountTzolkin,
+  resolveTzolkin,
+  resolveVenusStation,
+  subtractVigesimal,
+  toLongCount,
+  toVigesimalPlaces,
+  tzolkinDirectJump,
+} from './maya.js';
+import {
+  buildSemanticHexagram,
+  createVectorPromise,
+  evaluatePromiseBinding,
+  LocalAgentObserver,
+  PROMISE_POLARITY,
+  readSemanticSpace,
+} from './promiseSemantics.js';
+import { compareCompleteStates, DualKnowingUnit, SceneCoreRegistry } from './knowing.js';
+import {
+  NativeBarDotHold,
+  runDampingBenchmark,
+  selectByTraceBack,
+  selectByWeightedRandom,
+} from './transition.js';
+import {
+  BIRTH_ORDER,
+  BOOLEAN_OPERATION_FAMILIES,
+  decodeHexagram3Plus2Plus1,
+  decodeHexagram3Plus3,
+  decodeHierarchicalAddress,
+  encodeHexagram3Plus2Plus1,
+  encodeHexagram3Plus3,
+  encodeHierarchicalAddress,
+  modifyHierarchicalCoordinate,
+  NativeSemanticCalculator,
+  projectAcrossDimensions,
+  READING_ORDER,
+  runNativeScaleBenchmark,
+} from './calculator.js';
+import {
+  composeVideoDeltaFrame,
+  projectAllModalities,
+} from './multimodalProjections.js';
+import {
+  UNRESOLVED_RESEARCH_REGISTER,
+  WORKSPACE_AUDIT_NOTE,
+} from './researchRegister.js';
+import {
+  applyThreeValuedATO,
+  AutoLingLearner,
+  CommunityRuleDrift,
+  composeATO,
+  crossModalATOTools,
+  DependencyStyleParaphraser,
+  DiseminerMemory,
+  extractATO,
+  extractThreeValuedATO,
+  KLEIN_EIGHT_HOUSES,
+  locateHexagramInHouse,
+  solveHouseRowAnalogy,
+  transformEntireHouse,
+} from './kleinPrimitives.js';
+import { MessySimulationEngine } from './messyEngine.js';
+
+export function runAcceptanceTestSuite() {
+  const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const results = [];
+
+  const runCase = (id, name, fn) => {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    try {
+      const outcome = fn();
+      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      results.push({
+        id,
+        name,
+        passed: Boolean(outcome.passed),
+        durationMs: Number((t1 - t0).toFixed(2)),
+        metrics: outcome.metrics || {},
+        detail: outcome.detail || '',
+      });
+    } catch (err) {
+      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      results.push({
+        id,
+        name,
+        passed: false,
+        durationMs: Number((t1 - t0).toFixed(2)),
+        metrics: {},
+        detail: `Exception: ${err?.message || String(err)}`,
+      });
+    }
+  };
+
+  // TEST 1: Coherent 3D form develops from primitive rules across all 3 target archetypes + CSG hollow cavity
+  runCase('T1', 'Coherent 3D forms develop from primitives (3 targets + CSG cavity)', () => {
+    const summaries = {};
+    let vesselHollowVerified = false;
+
+    for (const targetId of ['branching-organism', 'articulated-figure', 'sculpted-vessel']) {
+      const eng = new MorphogenesisEngine({ targetId, seed: 42064 });
+      const initialCount = eng.nodes.length;
+      eng.develop(56);
+      const mesh = extractSDFSurface(eng.nodes, { lod: 'low', colorMode: 'gp' });
+      summaries[targetId] = {
+        initialNodes: initialCount,
+        developedNodes: eng.nodes.length,
+        vertices: mesh.vertexCount,
+        triangles: mesh.triangleCount,
+        volume: mesh.volumeEstimate,
+      };
+
+      if (targetId === 'sculpted-vessel') {
+        const prepared = prepareSDFPrimitives(eng.nodes);
+        const cavity = eng.nodes.find((n) => n.role === 'csg-interior-cavity');
+        const body = eng.nodes.find((n) => n.role === 'vessel-body');
+        if (cavity && body) {
+          // Interior center of carved cavity must evaluate OUTSIDE solid (SDF > 0)
+          const dInsideCavity = evaluateSceneSDF(
+            cavity.phenotype.worldCenter[0],
+            cavity.phenotype.worldCenter[1],
+            cavity.phenotype.worldCenter[2],
+            prepared
+          );
+          // Outer wall of vessel must evaluate INSIDE solid (SDF < 0)
+          const dOuterWall = evaluateSceneSDF(
+            body.phenotype.worldCenter[0] + body.phenotype.currentRadius * 0.86,
+            body.phenotype.worldCenter[1] - 0.08,
+            body.phenotype.worldCenter[2],
+            prepared
+          );
+          vesselHollowVerified = dInsideCavity > 0.04 && dOuterWall < 0;
+          summaries.vesselCSG = {
+            dInsideCavity: Number(dInsideCavity.toFixed(3)),
+            dOuterWall: Number(dOuterWall.toFixed(3)),
+          };
+        }
+      }
+    }
+
+    const allBuilt = Object.entries(summaries)
+      .filter(([k]) => k !== 'vesselCSG')
+      .every(([, s]) => s.initialNodes === 1 && s.developedNodes >= 10 && s.triangles >= 180);
+
+    return {
+      passed: allBuilt && vesselHollowVerified,
+      metrics: summaries,
+      detail: vesselHollowVerified
+        ? 'All 3 targets grew from 1 seed node to manifold 3D meshes; CSG cavity verified positive interior / negative wall.'
+        : 'Form generation or CSG hollow verification failed.',
+    };
+  });
+
+  // TEST 2: Recursive substructures & context-dependent Klein Tool across Depth 0 -> 3
+  runCase('T2', 'Recursive substructures (Depth 0→3) & Klein context coupling', () => {
+    const eng = new MorphogenesisEngine({ targetId: 'branching-organism', seed: 42064 });
+    eng.develop(60);
+    const depths = new Set(eng.nodes.map((n) => n.depth));
+    const maxDepth = Math.max(...depths);
+
+    // Verify Klein Tool is strictly context-dependent (unwitnessed when empty, distinct across contexts)
+    const unwitnessed = evaluateKleinTool(46, 0, []);
+    const ctxA = evaluateKleinTool(46, 0, [{ bits: 11, dimIndex: 1, dir: [0, 1, 0] }]);
+    const ctxB = evaluateKleinTool(46, 0, [{ bits: 50, dimIndex: 3, dir: [1, 0, 0] }]);
+    const deterministic = evaluateKleinTool(46, 0, [{ bits: 11, dimIndex: 1, dir: [0, 1, 0] }]);
+
+    const passed =
+      maxDepth >= 3 &&
+      depths.has(0) && depths.has(1) && depths.has(2) && depths.has(3) &&
+      unwitnessed.relation === 'unwitnessed' &&
+      ctxA.relation === deterministic.relation &&
+      ctxA.contextSignature !== ctxB.contextSignature &&
+      (ctxA.relation !== ctxB.relation || ctxA.intensity !== ctxB.intensity);
+
+    return {
+      passed,
+      metrics: {
+        nodeCount: eng.nodes.length,
+        depthsReached: Array.from(depths).sort(),
+        kleinCtxA: `${ctxA.relation}@${ctxA.intensity}`,
+        kleinCtxB: `${ctxB.relation}@${ctxB.intensity}`,
+      },
+      detail: `Depths 0..${maxDepth} active (${eng.nodes.length} nodes); Klein Tool collapsed deterministically per context.`,
+    };
+  });
+
+  // TEST 3: Genotype -> Phenotype Causality
+  runCase('T3', 'Genotype → Phenotype causal change on I Ching line flip', () => {
+    const eng = new MorphogenesisEngine({ targetId: 'articulated-figure', seed: 42064 });
+    eng.develop(52);
+    const torso = eng.nodes.find((n) => n.role === 'torso-chest') || eng.nodes[1];
+    const beforeLen = torso.phenotype.currentLength;
+    const beforeRad = torso.phenotype.currentRadius;
+    const beforeMesh = extractSDFSurface(eng.nodes, { lod: 'low', colorMode: 'gp' });
+
+    // Flip Line 1 (basal radius) and Line 2 (elongation)
+    eng.flipNodeLine(torso.id, 0);
+    eng.flipNodeLine(torso.id, 1);
+
+    const afterLen = torso.phenotype.currentLength;
+    const afterRad = torso.phenotype.currentRadius;
+    const afterMesh = extractSDFSurface(eng.nodes, { lod: 'low', colorMode: 'gp' });
+
+    const geomDelta = Math.abs(afterLen - beforeLen) + Math.abs(afterRad - beforeRad);
+    const volDelta = Math.abs(afterMesh.volumeEstimate - beforeMesh.volumeEstimate);
+    const passed = geomDelta > 0.03 && (volDelta > 0.001 || afterMesh.vertexCount !== beforeMesh.vertexCount);
+
+    return {
+      passed,
+      metrics: {
+        nodeId: torso.id,
+        geomDelta: Number(geomDelta.toFixed(4)),
+        volumeBefore: beforeMesh.volumeEstimate,
+        volumeAfter: afterMesh.volumeEstimate,
+      },
+      detail: `Flipping lines 1 & 2 on ${torso.role} shifted geometry by Δ=${geomDelta.toFixed(3)} and mesh volume ${beforeMesh.volumeEstimate}→${afterMesh.volumeEstimate}.`,
+    };
+  });
+
+  // TEST 4: Phenotype -> Genotype Feedback & Autonomous Structural Repair
+  runCase('T4', 'Phenotype → Genotype strain feedback & autonomous repair', () => {
+    const eng = new MorphogenesisEngine({ targetId: 'branching-organism', seed: 42064 });
+    eng.develop(52);
+    const damagedNode = eng.applyStructuralDamage();
+    const bitsBefore = damagedNode.genotype.bits;
+    const feedbackBefore = eng.metrics.phenotypeFeedbackEvents;
+    const repairsBefore = eng.metrics.repairsCompleted;
+
+    // Run simulation steps so phenotypic damage/strain feeds back into genotype & completes repair
+    eng.develop(64);
+
+    const feedbackDelta = eng.metrics.phenotypeFeedbackEvents - feedbackBefore;
+    const repairsDelta = eng.metrics.repairsCompleted - repairsBefore;
+    const bitsChanged = damagedNode.genotype.bits !== bitsBefore;
+    const repaired = !damagedNode.damaged && damagedNode.repairProgress >= 1.0;
+
+    return {
+      passed: feedbackDelta > 0 && bitsChanged && repairsDelta > 0 && repaired,
+      metrics: {
+        targetNode: damagedNode.id,
+        feedbackEvents: feedbackDelta,
+        bitsBefore,
+        bitsAfter: damagedNode.genotype.bits,
+        repairsCompleted: repairsDelta,
+      },
+      detail: `Damage on ${damagedNode.id} triggered ${feedbackDelta} phenotype→genotype mutation(s) (bits ${bitsBefore}→${damagedNode.genotype.bits}) and completed structural repair.`,
+    };
+  });
+
+  // TEST 5: Compositional 3-Tree GP RGB & Optional Reference-Guided Evolution
+  runCase('T5', 'Compositional 3-tree GP RGB diversity & optional reference evolution', () => {
+    const eng = new MorphogenesisEngine({ targetId: 'sculpted-vessel', seed: 42064 });
+    eng.develop(52);
+    const gpMesh = extractSDFSurface(eng.nodes, { lod: 'low', colorMode: 'gp' });
+
+    // Reference-guided evolution toward deep cobalt sapphire [0.16, 0.34, 0.78]
+    const targetRgb = [0.16, 0.34, 0.78];
+    const distBefore = Math.hypot(
+      gpMesh.colorStats.avgRgb[0] - targetRgb[0],
+      gpMesh.colorStats.avgRgb[1] - targetRgb[1],
+      gpMesh.colorStats.avgRgb[2] - targetRgb[2]
+    );
+    eng.evolveReferenceColor(targetRgb, 'Cobalt Sapphire');
+    const refMesh = extractSDFSurface(eng.nodes, {
+      lod: 'low',
+      colorMode: 'reference',
+      referenceColor: eng.config.referenceColor,
+    });
+    const distAfter = Math.hypot(
+      refMesh.colorStats.avgRgb[0] - targetRgb[0],
+      refMesh.colorStats.avgRgb[1] - targetRgb[1],
+      refMesh.colorStats.avgRgb[2] - targetRgb[2]
+    );
+
+    const passed =
+      gpMesh.colorStats.uniqueBuckets >= 8 &&
+      gpMesh.colorStats.avgDistToFixedDim > 0.14 &&
+      distAfter < distBefore;
+
+    return {
+      passed,
+      metrics: {
+        gpUniqueColorBuckets: gpMesh.colorStats.uniqueBuckets,
+        avgDistFromFixedDims: gpMesh.colorStats.avgDistToFixedDim,
+        refDistBefore: Number(distBefore.toFixed(3)),
+        refDistAfter: Number(distAfter.toFixed(3)),
+      },
+      detail: `GP trees produced ${gpMesh.colorStats.uniqueBuckets} surface color buckets (dist ${gpMesh.colorStats.avgDistToFixedDim} from fixed dims); reference guidance reduced error ${distBefore.toFixed(3)}→${distAfter.toFixed(3)}.`,
+    };
+  });
+
+  // TEST 6: Persistent Canonical Identity & Strict DMSA Boundary Validation
+  runCase('T6', 'Persistent canonical identity & strict DMSA range rejection', () => {
+    const eng = new MorphogenesisEngine({ targetId: 'articulated-figure', seed: 42064 });
+    eng.develop(40);
+    const root = eng.nodes[0];
+    const idBefore = root.id;
+    const lineageBefore = root.genotype.lineageHistory.length;
+
+    eng.flipNodeLine(root.id, 3);
+    eng.develop(12);
+
+    const validCheck = validateDMSA(root.canonicalAddress, 'test_valid');
+    const invalidCheck = validateDMSA({ degree: 12, minute: 30, second: 67, arc: 10 }, 'test_invalid');
+
+    const passed =
+      root.id === idBefore &&
+      root.genotype.lineageHistory.length > lineageBefore &&
+      validCheck.valid === true &&
+      invalidCheck.valid === false &&
+      String(invalidCheck.error).includes('DMSA_RANGE_ERROR');
+
+    return {
+      passed,
+      metrics: {
+        persistentId: root.id,
+        lineageEntries: root.genotype.lineageHistory.length,
+        invalidDmsaRejected: !invalidCheck.valid,
+      },
+      detail: `Entity ${root.id} retained identity across transition (${root.genotype.lineageHistory.length} lineage records); invalid DMSA second=67 explicitly rejected.`,
+    };
+  });
+
+  // TEST 7: Deterministic State Snapshot & Reconstruction
+  runCase('T7', 'Deterministic snapshot capture & full reconstruction', () => {
+    const eng = new MorphogenesisEngine({ targetId: 'sculpted-vessel', seed: 777 });
+    eng.develop(48);
+    const snap = eng.captureSnapshot('Acceptance Verification Vessel');
+    const meshOriginal = extractSDFSurface(eng.nodes, { lod: 'low', colorMode: 'gp' });
+    const addressesOriginal = eng.nodes.map((n) => `${n.id}:${n.addressString}`).join(';');
+
+    // Overwrite engine completely with a different target & seed
+    eng.reset('branching-organism', 9999);
+    eng.develop(20);
+
+    // Reconstruct saved vessel snapshot
+    eng.reconstructFromSnapshot(snap);
+    const meshRestored = extractSDFSurface(eng.nodes, { lod: 'low', colorMode: 'gp' });
+    const addressesRestored = eng.nodes.map((n) => `${n.id}:${n.addressString}`).join(';');
+
+    const passed =
+      eng.targetId === 'sculpted-vessel' &&
+      addressesOriginal === addressesRestored &&
+      meshOriginal.vertexCount === meshRestored.vertexCount &&
+      meshOriginal.triangleCount === meshRestored.triangleCount;
+
+    return {
+      passed,
+      metrics: {
+        nodesRestored: eng.nodes.length,
+        verticesOriginal: meshOriginal.vertexCount,
+        verticesRestored: meshRestored.vertexCount,
+      },
+      detail: `Reconstructed ${eng.nodes.length} nodes with 100% identical canonical addresses and mesh topology (${meshRestored.vertexCount} verts, ${meshRestored.triangleCount} tris).`,
+    };
+  });
+
+  // TEST 8: Adaptive Multi-LOD Coherence (Low vs High resolution)
+  runCase('T8', 'Adaptive multi-LOD extraction preserves coherent form', () => {
+    const eng = new MorphogenesisEngine({ targetId: 'articulated-figure', seed: 42064 });
+    eng.develop(52);
+    const lowMesh = extractSDFSurface(eng.nodes, { lod: 'low', colorMode: 'gp' });
+    const highMesh = extractSDFSurface(eng.nodes, { lod: 'high', colorMode: 'gp' });
+
+    const volRatio = lowMesh.volumeEstimate > 0 ? highMesh.volumeEstimate / lowMesh.volumeEstimate : 0;
+    const passed =
+      highMesh.vertexCount > lowMesh.vertexCount * 2.2 &&
+      highMesh.triangleCount > lowMesh.triangleCount * 2.2 &&
+      volRatio > 0.72 && volRatio < 1.38;
+
+    return {
+      passed,
+      metrics: {
+        lowTris: lowMesh.triangleCount,
+        highTris: highMesh.triangleCount,
+        lowMs: lowMesh.extractMs,
+        highMs: highMesh.extractMs,
+        volumeRatio: Number(volRatio.toFixed(3)),
+      },
+      detail: `LOD scaled ${lowMesh.triangleCount}→${highMesh.triangleCount} tris (${lowMesh.extractMs}ms→${highMesh.extractMs}ms) with volume ratio ${volRatio.toFixed(2)}.`,
+    };
+  });
+
+  // TEST 9: Existing 2D HexaSwarm Continuity (No Regression)
+  runCase('T9', 'Existing 2D 5D I Ching SwarmEngine continuity', () => {
+    const swarm2d = new SwarmEngine({ seed: 42064, unitsPerDimension: 14 });
+    for (let i = 0; i < 20; i++) {
+      swarm2d.step(0.016);
+    }
+    const unit = swarm2d.units[0];
+    const bitsBefore = unit.genotype.bits;
+    swarm2d.flipUnitLine(unit.id, 2);
+
+    const passed =
+      swarm2d.units.length >= 56 &&
+      unit.genotype.bits !== bitsBefore &&
+      typeof unit.address === 'string' &&
+      unit.address.includes('·H') &&
+      unit.address.includes('·S(');
+
+    return {
+      passed,
+      metrics: {
+        unitCount2D: swarm2d.units.length,
+        emergent2D: swarm2d.metrics.emergentUnitCount,
+        coherence: Number(swarm2d.metrics.globalEmergence.toFixed(3)),
+      },
+      detail: `Existing 2D SwarmEngine active (${swarm2d.units.length} units, ${swarm2d.metrics.emergentUnitCount} emergent D5, hexagram flip verified).`,
+    };
+  });
+
+  // TEST 10: Nuclear Extraction (64 -> 16 -> {1, 2, 63, 64}) & 6-bit I Ching Involutions
+  runCase('T10', 'Nuclear extraction (64→16→4 attractors) & bit involutions', () => {
+    const n1Set = new Set();
+    const n2Set = new Set();
+    let stableCount = 0;
+    let alternatingCount = 0;
+    let involutionsOk = true;
+    let identityPreserved = true;
+
+    for (let bits = 0; bits < 64; bits++) {
+      const chain = analyzeNuclearChain(bits);
+      n1Set.add(chain.nuclear1Bits);
+      n2Set.add(chain.nuclear2Number);
+      if (chain.originalBits !== bits) identityPreserved = false;
+      if (chain.attractorClass === 'stable') stableCount++;
+      else alternatingCount++;
+      if (invertHexagramBits(invertHexagramBits(bits)) !== bits) involutionsOk = false;
+      if (reverseHexagramBits(reverseHexagramBits(bits)) !== bits) involutionsOk = false;
+    }
+
+    const attractorsSorted = Array.from(n2Set).sort((a, b) => a - b);
+    const exactFourAttractors =
+      attractorsSorted.length === 4 &&
+      attractorsSorted[0] === 1 &&
+      attractorsSorted[1] === 2 &&
+      attractorsSorted[2] === 63 &&
+      attractorsSorted[3] === 64;
+
+    const passed =
+      NUCLEAR_16_BITS.length === 16 &&
+      n1Set.size === 16 &&
+      exactFourAttractors &&
+      stableCount === 32 &&
+      alternatingCount === 32 &&
+      involutionsOk &&
+      identityPreserved;
+
+    return {
+      passed,
+      metrics: {
+        nuclear16Size: n1Set.size,
+        attractors: attractorsSorted,
+        stableCount,
+        alternatingCount,
+        involutionsOk,
+      },
+      detail: `All 64 primitives collapse via ${n1Set.size} nuclear cores to attractors [${attractorsSorted.join(', ')}] (32 stable / 32 alternating); invert & reverse involutions exact.`,
+    };
+  });
+
+  // TEST 11: Balanced Ternary Operators (AND, OR, STI) & Configurable Modular Cycles
+  runCase('T11', 'Balanced ternary (AND/OR/STI) & configurable modular cycles', () => {
+    const stiPreservesUnresolved =
+      ternarySTI(TRIT.INCLUDE) === TRIT.EXCLUDE &&
+      ternarySTI(TRIT.EXCLUDE) === TRIT.INCLUDE &&
+      ternarySTI(TRIT.UNRESOLVED) === TRIT.UNRESOLVED;
+
+    const andOrExact =
+      ternaryAND(1, 0) === 0 &&
+      ternaryAND(1, -1) === -1 &&
+      ternaryAND(1, 1) === 1 &&
+      ternaryOR(-1, 0) === 0 &&
+      ternaryOR(-1, 1) === 1 &&
+      ternaryOR(-1, -1) === -1;
+
+    // Arbitrary non-hardcoded custom cycle moduli [4, 9, 11] -> LCM = 396
+    const customConfigA = {
+      cycles: [
+        { id: 'cA', label: 'A', modulus: 4, phaseOffset: 0 },
+        { id: 'cB', label: 'B', modulus: 9, phaseOffset: 0 },
+        { id: 'cC', label: 'C', modulus: 11, phaseOffset: 0 },
+      ],
+      congruenceWindow: 0,
+    };
+    const customConfigB = {
+      cycles: [
+        { id: 'cA', label: 'A', modulus: 3, phaseOffset: 0 },
+        { id: 'cB', label: 'B', modulus: 5, phaseOffset: 0 },
+        { id: 'cC', label: 'C', modulus: 8, phaseOffset: 0 },
+      ],
+      congruenceWindow: 0,
+    };
+
+    const lcmA = computeCycleRound(customConfigA.cycles.map((c) => c.modulus));
+    const lcmB = computeCycleRound(customConfigB.cycles.map((c) => c.modulus));
+    const evalA = evaluateCycles(18, customConfigA, 0);
+    const evalB = evaluateCycles(18, customConfigB, 0);
+
+    // Changing cycle moduli shifts contextual activation across ticks without hardcoding
+    let shiftedTicks = 0;
+    for (let t = 0; t < 24; t++) {
+      const actA = evaluateContextualActivation({
+        dimensionId: 'D1',
+        dimensionIndex: 0,
+        selfBits: 0b011010,
+        candidateBits: 0b101010,
+        tick: t,
+        cycleConfig: customConfigA,
+      });
+      const actB = evaluateContextualActivation({
+        dimensionId: 'D1',
+        dimensionIndex: 0,
+        selfBits: 0b011010,
+        candidateBits: 0b101010,
+        tick: t,
+        cycleConfig: customConfigB,
+      });
+      if (actA.trits.cyclical !== actB.trits.cyclical || actA.trits.final !== actB.trits.final) {
+        shiftedTicks++;
+      }
+    }
+
+    const passed =
+      stiPreservesUnresolved &&
+      andOrExact &&
+      lcmA === 396 &&
+      lcmB === 120 &&
+      evalA.fingerprint !== evalB.fingerprint &&
+      shiftedTicks > 0;
+
+    return {
+      passed,
+      metrics: {
+        lcmA,
+        lcmB,
+        fingerprintA: evalA.fingerprint,
+        fingerprintB: evalB.fingerprint,
+        shiftedTicks,
+      },
+      detail: `STI preserves 0 Unresolved; AND/OR verified; custom cycle moduli [4,9,11] (LCM ${lcmA}) vs [3,5,8] (LCM ${lcmB}) shifted eligibility on ${shiftedTicks}/24 ticks.`,
+    };
+  });
+
+  // TEST 12: Configurable Geometric Expressions (Dodecahedral, Icosahedral, 4D Tesseract)
+  runCase('T12', 'Configurable geometric expressions reshape 3D morphogenesis', () => {
+    const baseEng = new MorphogenesisEngine({ targetId: 'branching-organism', seed: 42064 });
+    baseEng.develop(46);
+    const baseCenters = baseEng.nodes.map((n) => [...n.phenotype.worldCenter]);
+
+    const deltas = {};
+    for (const geoId of ['dodecahedral', 'icosahedral', 'hypercubic-4d']) {
+      baseEng.setConfig({ geometricExpression: geoId, geometricInfluence: 0.6 });
+      let disp = 0;
+      for (let i = 0; i < baseEng.nodes.length; i++) {
+        const c = baseEng.nodes[i].phenotype.worldCenter;
+        disp += Math.hypot(
+          c[0] - baseCenters[i][0],
+          c[1] - baseCenters[i][1],
+          c[2] - baseCenters[i][2]
+        );
+      }
+      deltas[geoId] = Number(disp.toFixed(3));
+    }
+
+    const passed =
+      deltas.dodecahedral > 0.3 &&
+      deltas.icosahedral > 0.3 &&
+      deltas['hypercubic-4d'] > 0.3 &&
+      deltas.dodecahedral !== deltas.icosahedral;
+
+    return {
+      passed,
+      metrics: deltas,
+      detail: `Switching geometric expression produced measurable 3D structural displacement: Dodeca=${deltas.dodecahedral}, Icosa=${deltas.icosahedral}, 4D-Tesseract=${deltas['hypercubic-4d']}.`,
+    };
+  });
+
+  // TEST 13: Level 1 Dual Memory — State & Causal Separation, Recognition, Recall & Causal Replay
+  runCase('T13', 'State & Causal Memory: recognition, recall & causal replay', () => {
+    const eng = new MorphogenesisEngine({
+      targetId: 'articulated-figure',
+      seed: 5150,
+      persistMemory: false,
+      geometricExpression: 'icosahedral',
+      geometricInfluence: 0.45,
+    });
+    eng.develop(42);
+    const targetNode = eng.nodes[1] || eng.nodes[0];
+    eng.flipNodeLine(targetNode.id, 4);
+    eng.develop(6);
+
+    const expectedNodeCount = eng.nodes.length;
+    const expectedBits = eng.nodeMap.get(targetNode.id).genotype.bits;
+    const expectedAddresses = eng.nodes.map((n) => `${n.id}:${n.addressString}`).join(';');
+
+    const ep = eng.memory.captureEpisode(eng, 'Verified Causal Memory Episode');
+    const recalled = eng.memory.recall(ep.id);
+    const recSame = eng.memory.recognize(eng);
+
+    // Move live engine to a completely different archetype & seed
+    eng.setConfig({ geometricExpression: 'natural-phyllotaxis' });
+    eng.reset('sculpted-vessel', 98765);
+    eng.develop(24);
+    const recDiff = eng.memory.recognize(eng);
+
+    // Regenerate from Depth-0 primitive seed via CAUSAL REPLAY (not static snapshot copy!)
+    const replayInfo = eng.memory.regenerate(eng, ep.id, 'causal-replay');
+    const replayedBits = eng.nodeMap.get(targetNode.id)?.genotype.bits;
+    const replayedAddresses = eng.nodes.map((n) => `${n.id}:${n.addressString}`).join(';');
+
+    const passed =
+      Boolean(recalled) &&
+      recalled.stateMemory.nodeCount === expectedNodeCount &&
+      recalled.causalMemory.interventions.length === 1 &&
+      recalled.causalMemory.causalChain.length > 0 &&
+      recSame.bestMatch?.recognized === true &&
+      recSame.bestMatch.score > (recDiff.bestMatch?.score ?? 0) &&
+      replayInfo.mode === 'causal-replay' &&
+      eng.nodes.length === expectedNodeCount &&
+      replayedBits === expectedBits &&
+      replayedAddresses === expectedAddresses;
+
+    return {
+      passed,
+      metrics: {
+        episodeId: ep.id,
+        recognitionSame: recSame.bestMatch?.score ?? 0,
+        recognitionDifferent: recDiff.bestMatch?.score ?? 0,
+        replayedNodes: eng.nodes.length,
+        replayedTicks: replayInfo.replayedTicks,
+        replayedInterventions: replayInfo.replayedInterventions,
+      },
+      detail: `Captured ${ep.id} (recognition ${Math.round((recSame.bestMatch?.score ?? 0) * 100)}% vs ${Math.round((recDiff.bestMatch?.score ?? 0) * 100)}% on different archetype) and regenerated ${eng.nodes.length} identical nodes + line-flip from Depth-0 seed across ${replayInfo.replayedTicks} ticks.`,
+    };
+  });
+
+  // TEST 14 (Criteria 1 & 2): Lossless 3+3 AND 3+2+1 on same 6-bit register + 16 Boolean families
+  runCase('T14', 'All 64 hexagrams: lossless 3+3 & 3+2+1 + 16 Boolean families', () => {
+    let allLossless = true;
+    const seen321 = new Set();
+    for (let bits = 0; bits < 64; bits++) {
+      const d33 = decodeHexagram3Plus3(bits);
+      const r33 = encodeHexagram3Plus3(d33.expressive3, d33.receptive3);
+      const d321 = decodeHexagram3Plus2Plus1(bits);
+      const r321 = encodeHexagram3Plus2Plus1(d321.field3, d321.field2, d321.field1);
+      seen321.add(`${d321.field3}:${d321.field2}:${d321.field1}`);
+      if (r33 !== bits || r321 !== bits) {
+        allLossless = false;
+      }
+    }
+
+    const totalOps =
+      BOOLEAN_OPERATION_FAMILIES.constants2.ops.length +
+      BOOLEAN_OPERATION_FAMILIES.unary4.ops.length +
+      BOOLEAN_OPERATION_FAMILIES.binaryAsymmetric8.ops.length +
+      BOOLEAN_OPERATION_FAMILIES.unresolvedPair2.ops.length;
+    const parityFlaggedUnresolved =
+      BOOLEAN_OPERATION_FAMILIES.unresolvedPair2.placementStatus === 'unresolved';
+
+    const passed =
+      allLossless &&
+      seen321.size === 64 &&
+      totalOps === 16 &&
+      BOOLEAN_OPERATION_FAMILIES.constants2.size === 2 &&
+      BOOLEAN_OPERATION_FAMILIES.unary4.size === 4 &&
+      BOOLEAN_OPERATION_FAMILIES.binaryAsymmetric8.size === 8 &&
+      BOOLEAN_OPERATION_FAMILIES.unresolvedPair2.size === 2 &&
+      parityFlaggedUnresolved;
+
+    return {
+      passed,
+      metrics: {
+        hexagramsChecked: 64,
+        unique321Tuples: seen321.size,
+        booleanFamilies: '2+4+8+2=16',
+        xorXnorUnresolved: parityFlaggedUnresolved,
+      },
+      detail: `All 64 unchanged 6-bit registers round-tripped losslessly through both 3+3 and 3+2+1 (8×4×2=64); 16 Boolean ops grouped (2, 4, 8, 2 [XOR/XNOR explicitly unresolved]).`,
+    };
+  });
+
+  // TEST 15 (Criterion 3): Hierarchical BigInt 64^6 & 64^10 coordinate addressing + Reading vs Birth Order
+  runCase('T15', 'Hierarchical BigInt 64⁶/64¹⁰ addressing & Reading vs Birth Order', () => {
+    const coords6 = [0b101110, 0b000111, 0b110011, 0b010101, 0b111000, 0b001010];
+    const enc6 = encodeHierarchicalAddress(coords6);
+    const dec6 = decodeHierarchicalAddress(enc6.rawBigInt, 6);
+    const mod6 = modifyHierarchicalCoordinate(enc6.rawBigInt, 6, 3, 0b101010);
+    const modDec = decodeHierarchicalAddress(mod6.rawBigInt, 6);
+
+    // Depth-10 test (60 bits > 32-bit JS bitwise limit -> verifies BigInt precision!)
+    const coords10 = [63, 1, 42, 17, 55, 0, 31, 62, 9, 28];
+    const enc10 = encodeHierarchicalAddress(coords10);
+    const dec10 = decodeHierarchicalAddress(enc10.rawBigInt, 10);
+
+    const proj = projectAcrossDimensions(0b101110, null, 'D1');
+
+    const passed =
+      enc6.spaceSizeBigInt === 68719476736n &&
+      enc6.bitWidth === 36 &&
+      coords6.every((c, i) => dec6.coords[i] === c) &&
+      modDec.coords[3] === 0b101010 &&
+      modDec.coords[0] === coords6[0] &&
+      modDec.coords[5] === coords6[5] &&
+      mod6.persistentLevels === 5 &&
+      coords10.every((c, i) => dec10.coords[i] === c) &&
+      READING_ORDER.join('>') === 'D1>D2>D3>D4>D5' &&
+      BIRTH_ORDER.join('>') === 'D3>D1>D5>D4>D2' &&
+      proj.projections.D2.lowerTrigramOrderStatus.includes('unresolved');
+
+    return {
+      passed,
+      metrics: {
+        spaceSize6: enc6.spaceSizeBigInt.toString(),
+        bitWidth6: enc6.bitWidth,
+        bitWidth10: enc10.bitWidth,
+        readingOrder: READING_ORDER.join('→'),
+        birthOrder: BIRTH_ORDER.join('→'),
+      },
+      detail: `Exact BigInt addressing resolved 64⁶ (${enc6.spaceSizeFormatted} states, 36 bits) and 64¹⁰ (60 bits) in O(depth) with zero overflow; Reading & Birth orders preserved.`,
+    };
+  });
+
+  // TEST 16 (Criteria 4, 5, 6, 7): Maya Bar-Dot Vigesimal, Teeple Long Count, Tzolk'in CRT & Elapsed Counting
+  runCase('T16', 'Maya bar-dot arithmetic, Teeple Long Count, Tzolk’in CRT & elapsed count', () => {
+    // 1) All 260 Tzolk'in pairings unique in one cycle
+    const tzSet = new Set();
+    for (let t = 0; t < 260; t++) {
+      const tz = resolveTzolkin(t);
+      tzSet.add(`${tz.traditionalNumber}:${tz.dayName}`);
+    }
+
+    // 2) CRT direct jump verified across arbitrary target pairs (without faking causal history)
+    let crtExact = true;
+    for (let a = 0; a < 260; a += 13) {
+      for (let b = 7; b < 260; b += 53) {
+        const from = resolveTzolkin(a);
+        const to = resolveTzolkin(b);
+        const expectedDelta = (b - a + 260) % 260;
+        const crtJump = tzolkinDirectJump(from, to);
+        if (crtJump.delta !== expectedDelta || crtJump.reconstructedCausalHistory !== false) {
+          crtExact = false;
+        }
+      }
+    }
+
+    // 3) Pure vigesimal carry/borrow & bar-dot decomposition
+    let barDotExact = true;
+    for (let d = 0; d < 20; d++) {
+      const enc = encodeMayaDigit(d);
+      if (decodeMayaDigit(enc.bars, enc.dots) !== d) barDotExact = false;
+    }
+    const sumRes = addVigesimal(toVigesimalPlaces(399n), toVigesimalPlaces(21n)); // 420
+    const diffRes = subtractVigesimal(sumRes.places, toVigesimalPlaces(45n)); // 375
+    const vigesimalExact =
+      fromVigesimalPlaces(sumRes.places) === 420n &&
+      fromVigesimalPlaces(diffRes.places) === 375n &&
+      sumRes.carriesPerformed >= 2 &&
+      diffRes.borrowsPerformed >= 1;
+
+    // 4) Teeple (1931) Long Count worked example: 9.12.2.0.16 = 1,383,136
+    const teepleDays = fromLongCount([9, 12, 2, 0, 16]);
+    const teepleBack = toLongCount(teepleDays);
+    const teepleTz = resolveLongCountTzolkin(teepleDays);
+    const venus = resolveVenusStation(584);
+    const eclipse = resolveEclipseWindow(11960);
+
+    // 5) Elapsed counting: beginTransition does NOT increment completed count; completeTransition DOES
+    const counter = new ElapsedMayaCounter(0n, 0b000001);
+    const beforeBegin = counter.getCompletedValue();
+    counter.beginTransition(0b000011);
+    const duringPending = counter.getCompletedValue();
+    counter.completeTransition();
+    const afterComplete = counter.getCompletedValue();
+
+    const passed =
+      tzSet.size === 260 &&
+      crtExact &&
+      barDotExact &&
+      vigesimalExact &&
+      teepleDays === 1383136n &&
+      teepleBack.notation === '9.12.2.0.16' &&
+      teepleTz.tzolkin.traditionalLabel === '5 Cib' &&
+      venus.completedSynodicCycles === 1 &&
+      venus.correctionScheduleStatus.includes('unresolved') &&
+      eclipse.dayInTable11960 === 0 &&
+      eclipse.inEclipseWarningWindow === true &&
+      beforeBegin === 0n &&
+      duringPending === 0n &&
+      afterComplete === 1n;
+
+    return {
+      passed,
+      metrics: {
+        tzolkinUnique: tzSet.size,
+        crtExact,
+        teepleDays: teepleDays.toString(),
+        teepleTzolkin: teepleTz.tzolkin.traditionalLabel,
+        elapsedAfterPending: duringPending.toString(),
+        elapsedAfterCommit: afterComplete.toString(),
+      },
+      detail: `260 unique Tzolk’in pairs & exact CRT jumps verified; Teeple 9.12.2.0.16 = ${teepleDays} (${teepleTz.tzolkin.traditionalLabel}); elapsed counter stays 0 while pending and increments to 1 on completion.`,
+    };
+  });
+
+  // TEST 17 (Criteria 9 & 10): Mark Burgess Promise Theory (+b/-b polarity, Third Term R, LocalAgentObserver)
+  runCase('T17', 'Promise Theory: +b/-b polarity, Third Term R & local observation', () => {
+    const offer = createVectorPromise({
+      promiser: 'AGENT-A',
+      target: 'AGENT-B',
+      polarity: PROMISE_POLARITY.PROVISION,
+      body: 'resonance:D1',
+      features: ['D1', 'hex:46'],
+    });
+    const acceptCompat = createVectorPromise({
+      promiser: 'AGENT-B',
+      target: 'AGENT-A',
+      polarity: PROMISE_POLARITY.ACCEPTANCE,
+      body: 'resonance:D1',
+      features: ['D1'],
+    });
+    const acceptIncompat = createVectorPromise({
+      promiser: 'AGENT-B',
+      target: 'AGENT-A',
+      polarity: PROMISE_POLARITY.ACCEPTANCE,
+      body: 'color:D4',
+      features: ['D4'],
+    });
+
+    const offerOnly = evaluatePromiseBinding(offer, null);
+    const incompatible = evaluatePromiseBinding(offer, acceptIncompat);
+    const realized = buildSemanticHexagram(46, offer, acceptCompat, { tick: 7 });
+
+    const observer = new LocalAgentObserver('AGENT-A');
+    observer.observeDirectly('NODE-1', { bits: 46 }, 7);
+    observer.receiveCommunication('AGENT-C', 'NODE-2', { bits: 12 }, 7);
+
+    const passed =
+      offerOnly.bound === false &&
+      offerOnly.reason === 'MISSING_PROMISE' &&
+      incompatible.bound === false &&
+      realized.bound === true &&
+      realized.registerBits === 46 &&
+      Boolean(realized.R) &&
+      realized.R.notation.includes('BIND') &&
+      observer.classifyKnowledge('NODE-1') === 'direct-observation' &&
+      observer.classifyKnowledge('NODE-2') === 'communicated' &&
+      observer.classifyKnowledge('NODE-99') === 'unobserved';
+
+    return {
+      passed,
+      metrics: {
+        offerOnlyBound: offerOnly.bound,
+        incompatibleBound: incompatible.bound,
+        realizedNotation: realized.R?.notation,
+        unchangedRegisterBits: realized.registerBits,
+      },
+      detail: `Offer-only and incompatible promises stayed inert; compatible +b/-b created Third Term ${realized.R?.notation} over unchanged 6-bit register; observer modes separated.`,
+    };
+  });
+
+  // TEST 18 (Section 10): Structural Semantic Reading (verbatim tokens, non-transitive NEAR, valid inverse)
+  runCase('T18', 'Structural Semantic Reading: non-transitive NEAR & non-reversed inverse', () => {
+    const sample = 'Movement initiates form. Form remembers movement through Promise.';
+    const graph = readSemanticSpace(sample, { capitalizationSensitive: false });
+    const graphCap = readSemanticSpace(sample, { capitalizationSensitive: true });
+
+    // TOK-0 ("Movement"), TOK-1 ("initiates"), TOK-2 ("form")
+    const adj01 = graph.areDirectlyAdjacent('TOK-0', 'TOK-1');
+    const adj12 = graph.areDirectlyAdjacent('TOK-1', 'TOK-2');
+    const adj02 = graph.areDirectlyAdjacent('TOK-0', 'TOK-2'); // Must be FALSE (NEAR is non-transitive!)
+    const dist02 = graph.semanticDistance('TOK-0', 'TOK-2');
+
+    // Inverse traversal of FOLLOWS into TOK-1 must yield PRECEDED_BY with reversedCausation: false
+    const inv1 = graph.traverseInverse('TOK-1', 'causation');
+    const validInverse =
+      inv1.length > 0 &&
+      inv1[0].relation === 'PRECEDED_BY' &&
+      inv1[0].reversedCausation === false;
+
+    const tok0 = graph.nodes.get('TOK-0');
+
+    const passed =
+      tok0?.symbol === 'Movement' && // verbatim preserved
+      graph.interiorEdges > 0 &&
+      graph.exteriorEdges > 0 &&
+      adj01 === true &&
+      adj12 === true &&
+      adj02 === false &&
+      dist02 === 2 &&
+      validInverse &&
+      graph.repeatedPatterns.length >= 2 && // "movement" and "form"
+      graphCap.repeatedPatterns.length < graph.repeatedPatterns.length &&
+      graphCap.observerRule.attributedToBurgess === false;
+
+    return {
+      passed,
+      metrics: {
+        tokens: graph.tokenCount,
+        interiorEdges: graph.interiorEdges,
+        exteriorEdges: graph.exteriorEdges,
+        near01: adj01,
+        near02TransitiveCheck: adj02,
+        inverseRelation: inv1[0]?.relation,
+      },
+      detail: `Verbatim tokens preserved; NEAR(0,1)=true & NEAR(1,2)=true while NEAR(0,2)=false (non-transitive); inverse FOLLOWS→PRECEDED_BY without reversing causation.`,
+    };
+  });
+
+  // TEST 19 (Criteria 11, 12, 13, 14): Dual Occupied/Completed Records, Zero-Point Trace-Back & Scale Promotion
+  runCase('T19', 'Occupied vs Completed memory, zero-point trace-back & scale promotion', () => {
+    const unitA = new DualKnowingUnit({
+      occupantId: 'U-ALPHA',
+      initialBits: 0b000001,
+      initialAddress: 'D1:G01:L1:C1:T1:B1',
+      dimensionId: 'D1',
+      tick: 0,
+    });
+    const unitB = new DualKnowingUnit({
+      occupantId: 'U-BETA',
+      initialBits: 0b111110,
+      initialAddress: 'D1:G02:L1:C1:T1:B1',
+      dimensionId: 'D1',
+      tick: 0,
+    });
+
+    // Unit A reaches bits=46 via an invertible XOR step + a non-invertible projection checkpoint
+    unitA.commitCompletedTransition({
+      toBits: 0b001011,
+      toAddress: 'D1:G11:L2:C1:T1:B1',
+      operator: 'line-flip',
+      invertible: true,
+      tick: 1,
+    });
+    unitA.commitCompletedTransition({
+      toBits: 46,
+      toAddress: 'D1:G46:L3:C2:T2:B1',
+      operator: 'non-invertible-collapse',
+      invertible: false,
+      tick: 2,
+    });
+
+    // Unit B arrives at the EXACT SAME observable bits=46 & address via a different history
+    unitB.commitCompletedTransition({
+      toBits: 46,
+      toAddress: 'D1:G46:L3:C2:T2:B1',
+      operator: 'direct-step',
+      invertible: true,
+      tick: 2,
+    });
+
+    const cmp = compareCompleteStates(unitA, unitB);
+    const tb = unitA.traceBackToZero();
+    const promoted = unitA.promoteCompletedChannel('Alpha-Channel');
+
+    const passed =
+      cmp.observableMatch === true &&
+      cmp.completeStateIdentical === false &&
+      cmp.distinctHistoriesAtSamePosition === true &&
+      tb.reachedZeroPoint === true &&
+      tb.recoveredExact === true &&
+      tb.stepsReversed === 2 &&
+      tb.trace[0].recoveryMethod === 'retained-checkpoint' &&
+      tb.trace[1].recoveryMethod === 'exact-inverse-operator' &&
+      Boolean(promoted) &&
+      promoted.scale === 1 &&
+      promoted.completedTransitionCount === 2;
+
+    return {
+      passed,
+      metrics: {
+        observableMatch: cmp.observableMatch,
+        completeStateIdentical: cmp.completeStateIdentical,
+        traceBackExact: tb.recoveredExact,
+        promotedChannelId: promoted?.nodeId,
+      },
+      detail: `Same observable position (bits=46) with distinct histories separated; trace-back recovered zero point via retained-checkpoint + exact-inverse; promoted ${promoted?.nodeId}.`,
+    };
+  });
+
+  // TEST 20 (Criteria 8, 15, 16, 17): Native Trace-Back Selection & Inert Structure Rule
+  runCase('T20', 'Native trace-back selection via causal-chain meeting & Inert Rule', () => {
+    const unit = new DualKnowingUnit({
+      occupantId: 'SWARM-U1',
+      initialBits: 0b010101,
+      initialAddress: 'D1:G63:L1:C1:T1:B1',
+      dimensionId: 'D1',
+      tick: 0,
+    });
+    unit.commitCompletedTransition({
+      toBits: 0b101110,
+      toAddress: 'D1:G46:L2:C1:T1:B1',
+      operator: 'line-flip',
+      tick: 1,
+    });
+
+    // 1) Bare shared address WITHOUT provenance -> MUST stay inert/unresolved
+    const bareEncounter = selectByTraceBack(unit, {
+      id: 'BARE-SYMBOL',
+      bits: 0b101110,
+      provenance: [],
+    });
+
+    // 2) Incompatible acceptance body -> MUST stay inert/unresolved
+    const incompatEncounter = selectByTraceBack(unit, {
+      id: 'INCOMPAT-CHAIN',
+      bits: 0b011001,
+      provenance: [{ seq: 1, bits: 0b001001, operator: 'step' }],
+      explicitAccept: createVectorPromise({
+        promiser: 'INCOMPAT-CHAIN',
+        target: 'UNRELATED-AGENT',
+        polarity: PROMISE_POLARITY.ACCEPTANCE,
+        body: 'incompatible:domain',
+        features: ['none'],
+      }),
+    });
+
+    // 3) Compatible meeting of two causal chains -> deterministic traceable echo
+    const validEncounter = {
+      id: 'ENV-CHAIN-7',
+      bits: 0b011100,
+      priorBits: 0b010100,
+      dimensionId: 'D2',
+      provenance: [{ seq: 1, bits: 0b010100, operator: 'evolution-shift' }],
+      acceptBody: '*',
+    };
+    const res1 = selectByTraceBack(unit, validEncounter, { tick: 5 });
+    const res2 = selectByTraceBack(unit, validEncounter, { tick: 5 });
+
+    // 4) Preserved weighted-random comparison switch still executes cleanly
+    let seed = 1337;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const wr = selectByWeightedRandom(0b101110, 0b010101, rng, { dampingMode: 'tzolkin', cycleReturnCount: 2 });
+
+    const passed =
+      bareEncounter.status === 'unresolved' &&
+      incompatEncounter.status === 'unresolved' &&
+      res1.realized === true &&
+      res1.nextBits === res2.nextBits &&
+      res1.chosenTransform?.operator === res2.chosenTransform?.operator &&
+      Boolean(res1.echo?.bindingNotation) &&
+      wr.nextBits >= 0 &&
+      wr.nextBits < 64;
+
+    return {
+      passed,
+      metrics: {
+        bareStatus: bareEncounter.status,
+        incompatStatus: incompatEncounter.status,
+        selectedOperator: res1.chosenTransform?.operator,
+        selectedBits: res1.nextBits,
+        echoBinding: res1.echo?.bindingNotation,
+        weightedRandomNext: wr.nextBits,
+      },
+      detail: `Bare & incompatible encounters remained inert ('unresolved'); compatible meeting produced reproducible echo (${res1.chosenTransform?.operator} → ${res1.nextBits}); weighted-random switch preserved.`,
+    };
+  });
+
+  // TEST 21 (Criteria 18, 19, 20, 22): Shared-state Tone/Color/Line projections & local bit-delta persistence
+  runCase('T21', 'Shared-state Tone/Color/Line projections & local delta video frames', () => {
+    const calc = new NativeSemanticCalculator({
+      depth: 6,
+      initialCoords: [0b101110, 0b000111, 0b110011, 0b010101, 0b111000, 0b001010],
+    });
+    const modA = projectAllModalities(0b101110, { tone: 4, colorChannel: 2, tzolkinT: 19 });
+    const frame0Res = composeVideoDeltaFrame(null, { bits: 0b101110, tick: 0, tone: 4, colorChannel: 2 });
+
+    // Flip ONLY bit 0 of level 0 — verify changed vs persistent properties
+    const delta = calc.applyLocalBitDelta(0, 0);
+    const frame1Res = composeVideoDeltaFrame(frame0Res.frame, {
+      bits: delta.newBits,
+      tick: 1,
+      tone: 4,
+      colorChannel: 2,
+    });
+    // Also verify unchanged-bits frame keeps color & line persistent!
+    const frame2Res = composeVideoDeltaFrame(frame1Res.frame, {
+      bits: delta.newBits,
+      tick: 2,
+      position: [0.5, 0, 0],
+      tone: 4,
+      colorChannel: 2,
+    });
+
+    const colorSeparated =
+      modA.color.sourceOffered.hex !== modA.color.realizedCondition.hex &&
+      modA.color.observerReception.polarity === '-b' &&
+      modA.color.sourceOffered.polarity === '+b' &&
+      modA.color.realizedCondition.kind === 'R';
+
+    const lineCoherent =
+      modA.line.edges.length === 6 &&
+      modA.line.vertices2D.length === 7 &&
+      modA.line.vertices3D.length === 7;
+
+    const passed =
+      modA.registerBits === 0b101110 &&
+      modA.tone.frequencyHz > 100 &&
+      modA.tone.rhythmPattern.length === 6 &&
+      colorSeparated &&
+      lineCoherent &&
+      delta.changedLevels === 1 &&
+      delta.persistentLevels === 5 &&
+      delta.persistentFields.length >= 2 &&
+      frame1Res.changedKeys.includes('bits') &&
+      frame1Res.persistentKeys.includes('entityId') &&
+      frame2Res.persistentKeys.includes('color') &&
+      frame2Res.persistentKeys.includes('line');
+
+    return {
+      passed,
+      metrics: {
+        frequencyHz: modA.tone.frequencyHz,
+        colorOffered: modA.color.sourceOffered.hex,
+        colorRealized: modA.color.realizedCondition.hex,
+        changedLevels: delta.changedLevels,
+        persistentLevels: delta.persistentLevels,
+        persistentOnMove: frame2Res.persistentKeys.join(','),
+      },
+      detail: `Tone (${modA.tone.frequencyHz}Hz), Color (+b ${modA.color.sourceOffered.hex} → R ${modA.color.realizedCondition.hex}), and 6-edge Line resolved from one 6-bit register; 1-bit delta kept 5/6 levels persistent and position-only frame kept color & line persistent.`,
+    };
+  });
+
+  // TEST 22 (Criterion 23): Forward Calculation & Reverse Recognition (preserving many-to-one ambiguity)
+  runCase('T22', 'Forward generation & Reverse Recognition with explicit ambiguity', () => {
+    const calc = new NativeSemanticCalculator({
+      depth: 6,
+      initialCoords: [0b101110, 0b000111, 0b110011, 0b010101, 0b111000, 0b001010],
+    });
+    const exactQuery = calc.reverseRecognize({
+      expressive3: 0b101,
+      receptive3: 0b110,
+      field1: 0,
+    });
+    // Under-constrained query (only 3-bit expressive trigram) MUST return 8 ambiguous candidates!
+    const ambiguousQuery = calc.reverseRecognize({
+      expressive3: 0b101,
+    });
+
+    const passed =
+      exactQuery.uniqueMatch === true &&
+      exactQuery.ambiguous === false &&
+      exactQuery.candidateCount === 1 &&
+      exactQuery.candidates[0].bits === 0b101110 &&
+      ambiguousQuery.ambiguous === true &&
+      ambiguousQuery.candidateCount === 8 &&
+      ambiguousQuery.candidates.some((c) => c.bits === 0b101110);
+
+    return {
+      passed,
+      metrics: {
+        exactMatchBits: exactQuery.candidates[0]?.bits,
+        ambiguousCount: ambiguousQuery.candidateCount,
+        ambiguityPreserved: ambiguousQuery.ambiguous,
+      },
+      detail: `Exact feature vector recovered 0b101110 uniquely (1 candidate); partial many-to-one query preserved all ${ambiguousQuery.candidateCount} valid candidates with ambiguous=true.`,
+    };
+  });
+
+  // TEST 23 (Criterion 24 & Section 13): Native Bar-and-Dot Hold & 4-Mode Damping Benchmark
+  runCase('T23', 'Native Bar-and-Dot Hold & 4-mode damping benchmark', () => {
+    const hold = new NativeBarDotHold();
+    const initialWeight = hold.modulateReturnWeight(1.0, false);
+
+    // 13 moves including 6 redundant returns -> triggers 1 bar + 1 dot at cycle boundary!
+    for (let i = 0; i < 13; i++) {
+      hold.recordCompletedMove({ isReturn: i < 6, isMeaningfulReturn: false });
+    }
+    const stateAfterOsc = hold.getState();
+    const dampedRedundant = hold.modulateReturnWeight(1.0, false);
+    const meaningfulBypass = hold.modulateReturnWeight(1.0, true);
+
+    // Execute reproducible benchmark across all 4 modes (quick 4 seeds × 500 moves inside UI suite)
+    const bench = runDampingBenchmark({ seeds: 4, movesPerSeed: 500, allowDiagonal: true });
+
+    const passed =
+      initialWeight === 1.0 &&
+      stateAfterOsc.place0.bars === 1 &&
+      stateAfterOsc.place0.dots === 1 &&
+      dampedRedundant < 0.35 &&
+      meaningfulBypass === 1.0 &&
+      bench.tzolkin.backAndForthPct < bench.none.backAndForthPct &&
+      bench['bar-dot-hold'].backAndForthPct < bench.none.backAndForthPct;
+
+    return {
+      passed,
+      metrics: {
+        holdAfterOsc: stateAfterOsc.glyphNotation,
+        dampedRedundant: Number(dampedRedundant.toFixed(3)),
+        meaningfulBypass,
+        noneBackPct: bench.none.backAndForthPct,
+        tzolkinBackPct: bench.tzolkin.backAndForthPct,
+        barDotBackPct: bench['bar-dot-hold'].backAndForthPct,
+      },
+      detail: `Shell imposed 1.0 weight; 6 redundant returns formed [${stateAfterOsc.glyphNotation}] (redundant ${dampedRedundant.toFixed(2)}, meaningful ${meaningfulBypass}); back-and-forth reduced none=${bench.none.backAndForthPct}% → tzolkin=${bench.tzolkin.backAndForthPct}% / bar-dot=${bench['bar-dot-hold'].backAndForthPct}%.`,
+    };
+  });
+
+  // TEST 24 (Criterion 21 & Section 20): SAIDO Scene Core Revisit Recognition (0 Line Changes)
+  runCase('T24', 'SAIDO Scene Core revisit recognition (0 unnecessary line changes)', () => {
+    const registry = new SceneCoreRegistry();
+    const establishedNodes = [
+      { id: 'N0', role: 'root-axis', bits: 0b111111, address: 'D1:G01:L1:C1:T1:B1' },
+      { id: 'N1', role: 'primary-limb', bits: 0b101010, address: 'D2:G63:L2:C2:T3:B1' },
+      { id: 'N2', role: 'canopy-crown', bits: 0b010101, address: 'D4:G64:L3:C3:T4:B2' },
+    ];
+    registry.registerSceneCore('SCENE-GARDEN', establishedNodes, 2);
+
+    const exactRevisit = registry.recognizeRevisit('SCENE-GARDEN', establishedNodes);
+    const driftedNodes = [
+      establishedNodes[0],
+      { ...establishedNodes[1], bits: 0b101011 }, // 1 bit flipped
+      establishedNodes[2],
+    ];
+    const partialDrift = registry.recognizeRevisit('SCENE-GARDEN', driftedNodes);
+
+    const passed =
+      exactRevisit.recognized === true &&
+      exactRevisit.immediateRevisit === true &&
+      exactRevisit.lineChanges === 0 &&
+      exactRevisit.evidenceCount === 3 &&
+      partialDrift.lineChanges === 1 &&
+      partialDrift.reason === 'PARTIAL_CORE_DRIFT';
+
+    return {
+      passed,
+      metrics: {
+        revisitRecognized: exactRevisit.recognized,
+        revisitLineChanges: exactRevisit.lineChanges,
+        driftLineChanges: partialDrift.lineChanges,
+      },
+      detail: `Established scene core recognized immediately on revisit with lineChanges=0; 1-bit drift accurately measured as lineChanges=1.`,
+    };
+  });
+
+  // TEST 25 (Section 22 Native-Scale Benchmark & Section 23 Unresolved Research Register)
+  runCase('T25', 'Native 64⁶ vs Flattened 64³ benchmark & 13-item Research Register', () => {
+    const bench = runNativeScaleBenchmark(1000);
+    const allOpenValid =
+      UNRESOLVED_RESEARCH_REGISTER.length === 13 &&
+      UNRESOLVED_RESEARCH_REGISTER.every(
+        (item) => (item.status === 'unresolved' || item.status === 'experimental') && Boolean(item.id)
+      );
+
+    const passed =
+      bench.nativeDepth6.spaceSize.includes('68,719,476,736') &&
+      bench.nativeDepth6.allocatedBytesEstimate === 64 &&
+      bench.flattenedDepth3Baseline.allocatedBytesEstimate === 262144 &&
+      bench.nativeDepth6.opsPerTransform === 1 &&
+      allOpenValid &&
+      WORKSPACE_AUDIT_NOTE.absentFromWorkspace.includes('synthia_lean_v64.zip');
+
+    return {
+      passed,
+      metrics: {
+        nativeSpace: bench.nativeDepth6.spaceSize,
+        nativeMemoryBytes: bench.nativeDepth6.allocatedBytesEstimate,
+        flatMemoryBytes: bench.flattenedDepth3Baseline.allocatedBytesEstimate,
+        nativeMs: bench.nativeDepth6.totalMs,
+        openResearchItems: UNRESOLVED_RESEARCH_REGISTER.length,
+      },
+      detail: `Native 64⁶ ran in ${bench.nativeDepth6.totalMs}ms using ${bench.nativeDepth6.allocatedBytesEstimate}B vs ${bench.flattenedDepth3Baseline.allocatedBytesEstimate}B for 64³ flattened; all 13 open research items explicitly tracked.`,
+    };
+  });
+
+  // TEST 26: Klein (1983) Eight-House I Ching Strong-Equivalence ATO Algebra & 3-Valued Emergence ATO
+  runCase('T26', 'Klein (1983) Eight-House 64/64 ATO algebra & 3-valued emergence', () => {
+    const seen = new Set();
+    for (let bits = 0; bits < 64; bits++) {
+      const loc = locateHexagramInHouse(bits);
+      seen.add(`${loc.houseId}:${loc.row}`);
+    }
+
+    let validPairs = 0;
+    for (const h1 of KLEIN_EIGHT_HOUSES) {
+      for (const h2 of KLEIN_EIGHT_HOUSES) {
+        const res = transformEntireHouse(h1.id, h2.id);
+        if (res.allValid && res.products.length === 8) validPairs += 1;
+      }
+    }
+
+    const rowAnalogy = solveHouseRowAnalogy('creative', 5, 'abysmal');
+
+    // 3-Valued ATO structural emergence: unmarked slot (*) emerges as 1, active slot retracts to *
+    const ato3v = extractThreeValuedATO([1, 0, null, 1, null, 0], [1, 1, 1, null, null, 0]);
+    const app3v = applyThreeValuedATO([0, 1, null, 0, null, 1], ato3v);
+
+    const passed =
+      seen.size === 64 &&
+      validPairs === 64 &&
+      rowAnalogy.involutionValid === true &&
+      rowAnalogy.resultLocation.houseId === 'abysmal' &&
+      rowAnalogy.resultLocation.row === 5 &&
+      ato3v.emergentSlots.includes(2) &&
+      ato3v.retractedSlots.includes(3) &&
+      app3v.vector[2] === 1 &&
+      app3v.vector[3] === null;
+
+    return {
+      passed,
+      metrics: {
+        uniqueHouseMembers: seen.size,
+        exactHousePairs: `${validPairs}/64`,
+        rowAnalogyInvolution: rowAnalogy.involutionValid,
+        threeValuedResult: app3v.notation,
+      },
+      detail: `All 64 hexagrams mapped across 8 houses; all 64/64 house-to-house transformations exact via single XNOR ATO; 3-valued emergence (${ato3v.notation} → ${app3v.notation}) verified.`,
+    };
+  });
+
+  // TEST 27: Upgraded Authentic Klein Tool (ATO Group Composition + Eight-House Mapping, Zero Arbitrary Hash)
+  runCase('T27', 'Upgraded Klein Tool: authentic composed ATO & Eight-House mapping', () => {
+    const empty = evaluateKleinTool(46, 0, []);
+    const joint = evaluateKleinTool(46, 0, [
+      { bits: 11, dimIndex: 1, dir: [0, 1, 0] },
+      { bits: 50, dimIndex: 3, dir: [1, 0, 0] },
+    ]);
+    const expectedATO = composeATO(
+      extractATO(46, 11, { width: 6, mode: 'equivalence' }),
+      extractATO(46, 50, { width: 6, mode: 'equivalence' })
+    );
+    const expectedHouse = locateHexagramInHouse(expectedATO.bitString);
+
+    const passed =
+      empty.relation === 'unwitnessed' &&
+      empty.atoBits === null &&
+      joint.atoBits === expectedATO.bitString &&
+      joint.houseId === expectedHouse.houseId &&
+      joint.houseRow === expectedHouse.row &&
+      joint.movingLineCount === expectedATO.hammingShift &&
+      joint.intensity >= 0.25 &&
+      joint.intensity <= 0.99;
+
+    return {
+      passed,
+      metrics: {
+        composedATO: joint.atoBits,
+        houseId: joint.houseId,
+        houseRow: joint.houseRow,
+        relation: joint.relation,
+        movingLines: joint.movingLineCount,
+      },
+      detail: `evaluateKleinTool produced authentic composed ATO ${joint.atoBits} (${joint.houseId} row ${joint.houseRow} → ${joint.relation}) with zero hash substitution.`,
+    };
+  });
+
+  // TEST 28: Klein (1965) Dependency-Constrained Style Control & Paraphrasing
+  runCase('T28', 'Klein (1965) Dependency-Constrained Style Paraphraser', () => {
+    const paraphraser = new DependencyStyleParaphraser();
+    const depGraph = paraphraser.extractDependencyGraph([
+      { id: 'ROOT', role: 'root' },
+      { id: 'LIMB-1', parentId: 'ROOT', role: 'limb' },
+      { id: 'CROWN', parentId: 'LIMB-1', role: 'crown' },
+    ]);
+
+    const res = paraphraser.paraphrase({
+      sourceBits: 0b101110,
+      dependencyGraph: depGraph,
+      candidateLinks: [
+        { governor: 'ROOT', dependent: 'CROWN', relation: 'transitive-valid' },
+        { governor: 'CROWN', dependent: 'ROOT', relation: 'illegal-reverse' },
+      ],
+      targetStyle: {
+        name: 'Jade-Style',
+        colorChannel: 4,
+        tone: 5,
+        constraints: [
+          { dimension: 'color', mode: 'range', min: 1, max: 6 },
+          { dimension: 'tone', mode: 'fix', value: 5 },
+        ],
+      },
+    });
+
+    const passed =
+      res.preservedRegisterBits === 0b101110 &&
+      res.acceptedLinks.length === 1 &&
+      res.rejectedLinks.length === 1 &&
+      res.rejectedLinks[0].reason === 'NO_VALID_DEPENDENCY_PATH' &&
+      res.allConstraintsPassed === true &&
+      (res.surfaceDelta.colorBefore !== res.surfaceDelta.colorAfter ||
+        res.surfaceDelta.toneHzBefore !== res.surfaceDelta.toneHzAfter);
+
+    return {
+      passed,
+      metrics: {
+        acceptedLinks: res.acceptedLinks.length,
+        rejectedLinks: res.rejectedLinks.length,
+        colorShift: `${res.surfaceDelta.colorBefore}→${res.surfaceDelta.colorAfter}`,
+        toneShiftHz: `${res.surfaceDelta.toneHzBefore}→${res.surfaceDelta.toneHzAfter}`,
+      },
+      detail: `Preserved register 0b101110 and valid path ROOT→CROWN while rejecting illegal path CROWN→ROOT; shifted surface style (${res.surfaceDelta.colorBefore}→${res.surfaceDelta.colorAfter}).`,
+    };
+  });
+
+  // TEST 29: Klein (1968) AUTOLING Rule Induction, Informant YES/NO Recycle & Diseminer Memory
+  runCase('T29', 'Klein (1968) AUTOLING induction, informant recycle & Diseminer', () => {
+    const al = new AutoLingLearner();
+    const motifs = al.segmentMotifs(['water stabilizes north shell', 'fire stabilizes north shell']);
+    const induced = al.induceRuleFromExamples(
+      'stabilize_bond',
+      'water stabilizes north shell',
+      'fire stabilizes north shell'
+    );
+    const rec = al.recognize('earth stabilizes north shell');
+    const gen = al.generate('stabilize_bond', ['thunder']);
+
+    const yesRes = al.applyInformantFeedback(induced.rule.id, 'YES');
+    const noRes = al.applyInformantFeedback(induced.rule.id, 'NO', 'stone stabilizes north shell');
+    const afterRetract = al.recognize('earth stabilizes north shell');
+
+    const dm = new DiseminerMemory(2);
+    dm.ingest('water stabilizes north shell and fire stabilizes north shell');
+    const simWF = dm.similarity('water', 'fire');
+    const simDisjoint = dm.similarity('water', 'unseen_token');
+
+    const passed =
+      motifs.some((m) => m.motif === 'stabilizes north shell' && m.count === 2) &&
+      induced.ok === true &&
+      induced.rule.template === '$X1 stabilizes north shell' &&
+      rec.ok === true &&
+      rec.matches[0].bindings.$X1 === 'earth' &&
+      gen.ok === true &&
+      gen.surface === 'thunder stabilizes north shell' &&
+      yesRes.action === 'CONFIRMED' &&
+      noRes.action === 'RECYCLED_AND_RETRACTED' &&
+      al.recycleCount === 1 &&
+      afterRetract.ok === false &&
+      simWF > 0 &&
+      simDisjoint === 0;
+
+    return {
+      passed,
+      metrics: {
+        inducedTemplate: induced.rule.template,
+        generatedSurface: gen.surface,
+        recycleCount: al.recycleCount,
+        diseminerCosine: simWF,
+      },
+      detail: `Induced "${induced.rule.template}", confirmed on YES, recycled & retracted on NO (recycles=${al.recycleCount}); Diseminer cos(water,fire)=${simWF}.`,
+    };
+  });
+
+  // TEST 30: Klein MESSY (UWCS TR #272) Time-Stamped Triples, Private Sub-Universes & Runtime Meta-Compiler
+  runCase('T30', 'MESSY (TR #272) time-stamped triples, private universes & meta-compiler', () => {
+    const messy = new MessySimulationEngine();
+    messy.registerAgent({
+      id: 'AGENT-A',
+      bits: 0b101110,
+      initialTriples: [{ subject: 'AGENT-A', predicate: 'EXPERIENCES', object: 'strain' }],
+    });
+    messy.registerAgent({
+      id: 'AGENT-B',
+      bits: 0b010010,
+      initialTriples: [],
+    });
+
+    const compiled = messy.metaCompileRuleFromTriples({
+      id: 'META-STAB-1',
+      name: 'Strain Triggers ATO 111011',
+      whenTriples: [{ predicate: 'EXPERIENCES', object: 'strain' }],
+      atoMask: '111011',
+      assertTriples: [{ predicate: 'STATUS', object: 'stabilized' }],
+      endTriples: [{ predicate: 'EXPERIENCES', object: 'strain' }],
+    });
+
+    // Tick 1: Only Agent A holds the triple in its private sub-universe -> Agent B MUST remain isolated!
+    const tick1 = messy.stepTick();
+    const agentA = messy.agents.get('AGENT-A');
+    const agentB = messy.agents.get('AGENT-B');
+    const bUnchangedAfterTick1 = agentB.bits === 0b010010 && tick1.firedCount === 1 && tick1.fired[0].agentId === 'AGENT-A';
+
+    // Communicate triple A -> B, then Tick 2: Agent B now fires the runtime-compiled rule!
+    messy.communicateTriple('AGENT-A', 'AGENT-B', {
+      subject: 'AGENT-B',
+      predicate: 'EXPERIENCES',
+      object: 'strain',
+    });
+    const tick2 = messy.stepTick();
+
+    const completedA = agentA.subUniverse.queryCompleted({ predicate: 'EXPERIENCES', object: 'strain' });
+    const activeAtTick0 = agentA.subUniverse.queryAtTick(0).some((t) => t.predicate === 'EXPERIENCES');
+
+    const passed =
+      compiled.sourceNotation === 'MESSY-SEMANTIC-TRIPLES' &&
+      bUnchangedAfterTick1 &&
+      agentA.bits === 0b101010 && // 101110 XNOR 111011 = 101010
+      tick2.firedCount === 1 &&
+      tick2.fired[0].agentId === 'AGENT-B' &&
+      agentB.bits === 0b010110 && // 010010 XNOR 111011 = 010110
+      completedA.length === 1 &&
+      completedA[0].t_end === 1 &&
+      activeAtTick0 === true;
+
+    return {
+      passed,
+      metrics: {
+        tick1Fired: tick1.fired.map((e) => e.agentId).join(','),
+        tick2Fired: tick2.fired.map((e) => e.agentId).join(','),
+        agentABitsAfter: agentA.bits.toString(2).padStart(6, '0'),
+        agentBBitsAfter: agentB.bits.toString(2).padStart(6, '0'),
+      },
+      detail: `Runtime-compiled rule fired on AGENT-A at tick 1 while AGENT-B stayed isolated; after A→B communication, AGENT-B fired at tick 2; completed triples kept t_end=1.`,
+    };
+  });
+
+  // TEST 31: Klein (1966) Multi-Agent Diachronic Rule Drift (Deterministic Reproducibility & Lineage)
+  runCase('T31', 'Klein (1966) Multi-Agent Diachronic Rule Drift & lineage', () => {
+    const sim1 = new CommunityRuleDrift({ seed: 1966 });
+    const sim2 = new CommunityRuleDrift({ seed: 1966 });
+    const initWeights = { ...sim1.history[0].avgWeights };
+
+    let last1 = null;
+    let last2 = null;
+    for (let g = 0; g < 6; g++) {
+      last1 = sim1.stepGeneration();
+      last2 = sim2.stepGeneration();
+    }
+
+    const reproducible = JSON.stringify(last1.avgWeights) === JSON.stringify(last2.avgWeights);
+    const drifted = Object.keys(initWeights).some((k) => initWeights[k] !== last1.avgWeights[k]);
+
+    const passed =
+      reproducible &&
+      drifted &&
+      last1.generation === 6 &&
+      last1.borrowedCount > 0 &&
+      Array.isArray(last1.newChildParents) &&
+      last1.newChildParents.length === 2;
+
+    return {
+      passed,
+      metrics: {
+        generations: last1.generation,
+        reproducible,
+        drifted,
+        latestChild: last1.newChildId,
+        parents: last1.newChildParents?.join('+'),
+      },
+      detail: `6 generations reproduced identically for seed 1966; community rule weights drifted via peer borrowing & 2-parent child induction (${last1.newChildId}).`,
+    };
+  });
+
+  // TEST 32: Explicit 4-Way Compositional Distinction & Cross-Modal ATO Propagation
+  runCase('T32', '4-Way Compositional Modes (Repro/Paraphrase/Transform/Novel) + Cross-Modal ATO', () => {
+    const messy = new MessySimulationEngine();
+    const src = 0b101110;
+    const repro = messy.executeCompositionalMode({ mode: 'reproduction', sourceBits: src });
+    const para = messy.executeCompositionalMode({ mode: 'paraphrasing', sourceBits: src });
+    const trans = messy.executeCompositionalMode({ mode: 'transformation', sourceBits: src });
+    const novel = messy.executeCompositionalMode({ mode: 'novel-composition', sourceBits: src });
+    const cross = crossModalATOTools(0b111111, 0b111100, src);
+
+    const passed =
+      repro.isIdentity === true &&
+      repro.lineChanges === 0 &&
+      repro.recognized === true &&
+      repro.resultBits === src &&
+      para.resultBits === src &&
+      para.dependencyPreserved === true &&
+      para.styleChanged === true &&
+      trans.isIdentity === false &&
+      trans.reversible === true &&
+      trans.resultBits !== src &&
+      novel.parentATOs.length === 2 &&
+      novel.multiParentProvenance.length === 3 &&
+      novel.novelToSingleSources === true &&
+      novel.resultBits !== src &&
+      cross.analogy.involutionValid === true &&
+      cross.gpRgbBefore.length === 3 &&
+      cross.gpRgbAfter.length === 3;
+
+    return {
+      passed,
+      metrics: {
+        reproLineChanges: repro.lineChanges,
+        paraStyleChanged: para.styleChanged,
+        transReversible: trans.reversible,
+        novelResultBits: novel.resultBits,
+        novelToSources: novel.novelToSingleSources,
+      },
+      detail: `Strictly separated Reproduction (Δ=0), Paraphrasing (dep-invariant style shift), Transformation (reversible ATO ${trans.atoBits}), and Novel Composition (α₃=${novel.atoBits} → ${novel.resultBits}).`,
+    };
+  });
+
+  const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const passedCount = results.filter((r) => r.passed).length;
+
+  return {
+    passedCount,
+    totalCount: results.length,
+    allPassed: passedCount === results.length,
+    durationMs: Number((end - start).toFixed(2)),
+    executedAt: new Date().toISOString(),
+    results,
+  };
+}
