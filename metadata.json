@@ -1,0 +1,6 @@
+{
+  "name": "Harmonic Commons",
+  "description": "A procedural 3D autonomous agent life simulation powered by four-system Human Design charts (Tropical, True Sidereal, Fagan-Bradley, and Mean/True Draconic), emergent relationship networks, adaptive training games, a Possibilities Engine, and Google Drive library assembly.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
