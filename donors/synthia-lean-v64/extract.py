@@ -7,13 +7,15 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-ARCHIVE = ROOT / "synthia_lean_v64 (4).zip"
+ARCHIVE = ROOT / "synthia_lean_v64 (5).zip"
 DEST = ROOT / "extracted"
-EXPECTED = "9d552de5975e593782f275e539b36cca49758cbe9d5635104ac67d86e4189ac3"
+EXPECTED_GIT_BLOB = "8bccfb69af5994148e32845cb9d00753a99831ae"
 
 if not ARCHIVE.is_file():
     raise SystemExit(f"Missing donor archive: {ARCHIVE}")
-if hashlib.sha256(ARCHIVE.read_bytes()).hexdigest() != EXPECTED:
+data = ARCHIVE.read_bytes()
+header = f"blob {len(data)}\0".encode("ascii")
+if hashlib.sha1(header + data).hexdigest() != EXPECTED_GIT_BLOB:
     raise SystemExit("Archive checksum mismatch; refusing extraction.")
 if DEST.exists():
     raise SystemExit(f"Destination already exists: {DEST}. Refusing overwrite.")
